@@ -12,6 +12,8 @@
     font-family: system-ui, -apple-system, sans-serif;
     display: flex; flex-direction: column; align-items: center; gap: 12px;
     color: #1a1a1a;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
   }
   h1 { font-size: 1.2rem; font-weight: 700; margin: 0; }
   .panel { background: white; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.12); padding: 11px 20px; }
@@ -40,9 +42,61 @@
   .legend { display: flex; gap: 14px; font-size: 0.78rem; flex-wrap: wrap; justify-content: center; }
   .li { display: flex; align-items: center; gap: 5px; }
   .ls { width: 14px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  /* ── Annotation layer ────────────────────────────────────────────── */
+  .ann-wrap { position: relative; display: block; line-height: 0; }
+  .ann-cv {
+    position: absolute; top: 0; left: 0;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    user-select: none; -webkit-user-select: none;
+    cursor: crosshair;
+  }
+  #annBar {
+    position: fixed; top: 56px; right: 14px;
+    background: rgba(255,255,255,0.97);
+    border-radius: 12px;
+    box-shadow: 0 3px 18px rgba(0,0,0,0.19);
+    padding: 10px 8px 8px;
+    display: flex; flex-direction: column; align-items: center; gap: 7px;
+    z-index: 999;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    user-select: none; -webkit-user-select: none;
+  }
+  .ann-sw {
+    width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid transparent; cursor: pointer; padding: 0; flex-shrink: 0;
+  }
+  .ann-sw.ann-on { border-color: #fff; outline: 2px solid #555; outline-offset: 1px; }
+  .ann-tl, .ann-act {
+    width: 32px; height: 32px; border-radius: 7px;
+    border: 1.5px solid #ccc; background: #f7f7f7;
+    font-size: 16px; cursor: pointer; padding: 0;
+    display: flex; align-items: center; justify-content: center; color: #444;
+  }
+  .ann-tl.ann-on { background: #e6ebff; border-color: #1e3a5f; color: #1e3a5f; }
+  .ann-act:active { background: #eee; }
+  .ann-div { width: 26px; border-top: 1px solid #ddd; }
 </style>
 </head>
 <body>
+
+<div id="annBar">
+  <button class="ann-sw ann-on" data-col="#1a1a1a" style="background:#1a1a1a" title="Black"></button>
+  <button class="ann-sw" data-col="#2563eb" style="background:#2563eb" title="Blue"></button>
+  <button class="ann-sw" data-col="#dc2626" style="background:#dc2626" title="Red"></button>
+  <button class="ann-sw" data-col="#059669" style="background:#059669" title="Green"></button>
+  <div class="ann-div"></div>
+  <button class="ann-tl ann-on" id="annPen" title="Pen">✎</button>
+  <button class="ann-tl" id="annErase" title="Eraser">⌫</button>
+  <button class="ann-tl" id="annLaser" title="Laser">◎</button>
+  <div class="ann-div"></div>
+  <button class="ann-act" id="annUndo" title="Undo">↩</button>
+  <button class="ann-act" id="annClear" title="Clear">✕</button>
+  <button class="ann-act" id="annSave" title="Save PNG">↓</button>
+</div>
+
 <h1>Tariff Analysis</h1>
 
 <div class="panel controls">
@@ -55,7 +109,10 @@
   <span class="prohib" id="prohib">← Prohibitive tariff</span>
 </div>
 
-<canvas id="c" width="1100" height="510"></canvas>
+<div class="ann-wrap">
+  <canvas id="c" width="1100" height="510"></canvas>
+  <canvas class="ann-cv" id="ann-c" width="1100" height="510"></canvas>
+</div>
 
 <div class="panel stats-row">
   <div class="stat" id="s-imports"><div class="s-label">Imports (M)</div>   <div class="s-val" id="v-imports">60</div></div>
@@ -349,8 +406,6 @@ function drawImportMarket(tau, { P_d, P_star, Mtau, prohib }) {
     }
 
     // DWL (purple triangle — domestic portion):
-    //   right angle at (Mtau, Pw); hypotenuse = import demand from (Mtau,P_d)→(M_FREE,Pw)
-    //   Area = ½ × (M_FREE−Mtau) × (P_d−Pw) = domestic DWL  ✓
     fillPoly([
       [cx2(Mtau),   cy(Pw)],
       [cx2(M_FREE), cy(Pw)],
@@ -358,8 +413,6 @@ function drawImportMarket(tau, { P_d, P_star, Mtau, prohib }) {
     ], 'rgba(124,58,237,0.3)');
 
     // Foreign DWL (indigo triangle — large country only):
-    //   right angle at (Mtau, Pw); hypotenuse = import supply from (Mtau,P*)→(M_FREE,Pw)
-    //   Area = ½ × (M_FREE−Mtau) × (Pw−P*) = 0.24τ²
     if (largeCountry && P_star < Pw) {
       fillPoly([
         [cx2(Mtau),   cy(Pw)],
@@ -439,21 +492,15 @@ function drawImportMarket(tau, { P_d, P_star, Mtau, prohib }) {
 
     // ── New world price P* (large country only) ────────────────
     if (largeCountry && !prohib) {
-      // Dashed orange line at P* across right graph
       ctx.strokeStyle='#ea580c'; ctx.lineWidth=1.5; ctx.setLineDash([4,3]);
       seg(RX, cy(P_star), cx2(MMAX), cy(P_star));
       ctx.setLineDash([]);
-
-      // Label P*
       ctx.fillStyle='#ea580c'; ctx.font='bold 13px sans-serif'; ctx.textAlign='right';
       ctx.fillText('P*', RX-7, cy(P_star)+4);
-
-      // Dot on supply curve at (Mtau, P*) and on demand at (Mtau, P_d)
-      dot(cx2(Mtau), cy(P_star), 4.5, '#ea580c');  // supply side (foreign price)
+      dot(cx2(Mtau), cy(P_star), 4.5, '#ea580c');
     }
 
     if (!prohib) {
-      // Dot on demand at (Mtau, P_d); dashed vertical
       dot(cx2(Mtau), cy(P_d), 4, '#059669');
       ctx.strokeStyle='#059669'; ctx.lineWidth=1; ctx.setLineDash([3,3]);
       seg(cx2(Mtau), cy(P_d), cx2(Mtau), cy(0));
@@ -518,6 +565,201 @@ document.getElementById('tau').addEventListener('input', e => {
 });
 
 draw(0);
+</script>
+
+<script>
+// ── Annotation layer ──────────────────────────────────────────────────────
+(function () {
+  const GR = ['c'];
+  const S = {
+    tool: 'pen',
+    color: '#1a1a1a',
+    ink: { 'c': [] },
+    cur: null,
+    hist: [],
+    laser: null,
+  };
+
+  const aEl = id => document.getElementById('ann-' + id);
+  const isPen = e => e.pointerType === 'pen' || e.pointerType === 'stylus' || e.pointerType === 'mouse';
+
+  // ── Sync annotation canvas CSS size to match the graph canvas exactly ───
+  // Fixes misalignment when max-width scales the canvas on narrow viewports.
+  function syncSize() {
+    GR.forEach(id => {
+      const gc = document.getElementById(id), ac = aEl(id);
+      if (!gc || !ac) return;
+      const r = gc.getBoundingClientRect();
+      ac.style.width  = r.width  + 'px';
+      ac.style.height = r.height + 'px';
+    });
+  }
+  window.addEventListener('resize', syncSize);
+  window.addEventListener('load',   syncSize);
+  syncSize();
+
+  // ── Redraw ────────────────────────────────────────────────────────────
+  function redraw(id) {
+    const cv = aEl(id); if (!cv) return;
+    const c2 = cv.getContext('2d');
+    c2.clearRect(0, 0, cv.width, cv.height);
+
+    for (const st of S.ink[id]) {
+      if (st.pts.length < 2) continue;
+      c2.save();
+      c2.lineCap = 'round'; c2.lineJoin = 'round';
+      if (st.eraser) c2.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < st.pts.length - 1; i++) {
+        const a = st.pts[i], b = st.pts[i + 1];
+        c2.beginPath(); c2.moveTo(a.x, a.y); c2.lineTo(b.x, b.y);
+        c2.strokeStyle = st.eraser ? 'rgba(0,0,0,1)' : st.color;
+        c2.lineWidth   = st.eraser ? 20 : st.lw * (0.5 + (a.p + b.p) * 0.4);
+        c2.stroke();
+      }
+      c2.restore();
+    }
+
+    // Laser: crisp red dot, no animation
+    if (S.laser && S.laser.id === id) {
+      const { x, y } = S.laser;
+      c2.save();
+      const g = c2.createRadialGradient(x, y, 3, x, y, 11);
+      g.addColorStop(0, 'rgba(255,10,10,0.55)');
+      g.addColorStop(1, 'rgba(255,10,10,0)');
+      c2.fillStyle = g; c2.beginPath(); c2.arc(x, y, 11, 0, 2*Math.PI); c2.fill();
+      c2.fillStyle = '#ff1200'; c2.beginPath(); c2.arc(x, y, 4.5, 0, 2*Math.PI); c2.fill();
+      c2.fillStyle = 'rgba(255,255,255,0.9)'; c2.beginPath(); c2.arc(x, y, 1.8, 0, 2*Math.PI); c2.fill();
+      c2.restore();
+    }
+  }
+
+  function getPos(e, cv) {
+    const r = cv.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) * (cv.width  / r.width),
+      y: (e.clientY - r.top)  * (cv.height / r.height),
+      p: (e.pressure > 0) ? e.pressure : 0.5,
+    };
+  }
+
+  // ── Per-canvas pointer events ───────────────────────────────────────────
+  GR.forEach(id => {
+    const cv = aEl(id); if (!cv) return;
+
+    // Block browser text-selection, iOS callout, and touch gestures
+    cv.addEventListener('touchstart',  e => e.preventDefault(), { passive: false });
+    cv.addEventListener('touchmove',   e => e.preventDefault(), { passive: false });
+    cv.addEventListener('selectstart', e => e.preventDefault());
+    cv.addEventListener('dragstart',   e => e.preventDefault());
+
+    cv.addEventListener('pointerdown', e => {
+      if (!isPen(e)) return;
+      e.preventDefault();
+      if (S.tool === 'laser') return;
+      S.cur = { id, color: S.color, lw: 1.5, eraser: S.tool === 'eraser', pts: [getPos(e, cv)] };
+      cv.setPointerCapture(e.pointerId);
+    });
+
+    cv.addEventListener('pointermove', e => {
+      if (!isPen(e)) return;
+      e.preventDefault();
+
+      if (S.tool === 'laser') {
+        S.laser = { ...getPos(e, cv), id };
+        redraw(id);
+        return;
+      }
+
+      if (!S.cur || S.cur.id !== id) return;
+      const p2 = getPos(e, cv);
+      S.cur.pts.push(p2);
+      const pts = S.cur.pts, n = pts.length;
+      if (n < 2) return;
+      const a = pts[n - 2], b = pts[n - 1];
+      const c2 = cv.getContext('2d');
+      c2.save();
+      c2.lineCap = 'round'; c2.lineJoin = 'round';
+      if (S.cur.eraser) {
+        c2.globalCompositeOperation = 'destination-out';
+        c2.strokeStyle = 'rgba(0,0,0,1)'; c2.lineWidth = 20;
+      } else {
+        c2.strokeStyle = S.cur.color;
+        c2.lineWidth = S.cur.lw * (0.5 + (a.p + b.p) * 0.4);
+      }
+      c2.beginPath(); c2.moveTo(a.x, a.y); c2.lineTo(b.x, b.y); c2.stroke();
+      c2.restore();
+    });
+
+    function endStroke(e) {
+      if (!isPen(e)) return;
+      if (S.tool === 'laser') { S.laser = null; redraw(id); return; }
+      if (!S.cur || S.cur.id !== id) return;
+      S.ink[id].push(S.cur);
+      S.hist.push(id);
+      S.cur = null;
+      redraw(id);
+    }
+
+    cv.addEventListener('pointerup',     endStroke);
+    cv.addEventListener('pointercancel', endStroke);
+    cv.addEventListener('pointerleave', e => {
+      if (isPen(e) && S.tool === 'laser') { S.laser = null; redraw(id); }
+    });
+  });
+
+  // ── Toolbar ───────────────────────────────────────────────────────────
+  function activateTool(t) {
+    S.tool = t;
+    ['Pen','Erase','Laser'].forEach(n =>
+      document.getElementById('ann' + n).classList.toggle('ann-on', t === n.toLowerCase())
+    );
+    if (t !== 'laser') { S.laser = null; GR.forEach(redraw); }
+  }
+
+  ['Pen','Erase','Laser'].forEach(n =>
+    document.getElementById('ann' + n).addEventListener('click', () => activateTool(n.toLowerCase()))
+  );
+
+  document.querySelectorAll('.ann-sw').forEach(b =>
+    b.addEventListener('click', () => {
+      S.color = b.dataset.col;
+      document.querySelectorAll('.ann-sw').forEach(x => x.classList.toggle('ann-on', x === b));
+      activateTool('pen');
+    })
+  );
+
+  document.getElementById('annUndo').addEventListener('click', () => {
+    if (!S.hist.length) return;
+    const id = S.hist.pop();
+    S.ink[id].pop();
+    redraw(id);
+  });
+
+  document.getElementById('annClear').addEventListener('click', () => {
+    GR.forEach(id => { S.ink[id] = []; redraw(id); });
+    S.hist = [];
+  });
+
+  document.getElementById('annSave').addEventListener('click', () => {
+    const gc = document.getElementById('c'), ov = aEl('c');
+    const tmp = document.createElement('canvas');
+    tmp.width = gc.width; tmp.height = gc.height;
+    const c2 = tmp.getContext('2d');
+    c2.drawImage(gc, 0, 0); c2.drawImage(ov, 0, 0);
+    tmp.toBlob(blob => {
+      const file = new File([blob], 'tariff-annotated.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).catch(() => {});
+      } else {
+        const a = document.createElement('a');
+        a.download = file.name;
+        a.href = URL.createObjectURL(blob);
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }
+    }, 'image/png');
+  });
+})();
 </script>
 </body>
 </html>
